@@ -135,13 +135,16 @@
   let previousOverlayState = STATE.START;
 
   // Run Variables
+  const BASE_SPEED = 180;
+  const MAX_SPEED = 410;
+
   let score = 0;
   let distanceScore = 0;
   let runCoins = 0;
   let runPizzas = 0;
   let timeLeft = 30.0;
-  let baseSpeed = 265;
-  let currentSpeed = 265;
+  let baseSpeed = BASE_SPEED;
+  let currentSpeed = BASE_SPEED;
   let elapsed = 0;
 
   // Effects
@@ -220,8 +223,8 @@
     runCoins = 0;
     runPizzas = 0;
     timeLeft = 30.0;
-    baseSpeed = 265;
-    currentSpeed = 265;
+    baseSpeed = BASE_SPEED;
+    currentSpeed = BASE_SPEED;
     hitstopTimer = 0;
     shakeTimer = 0;
     shakeIntensity = 0;
@@ -566,7 +569,7 @@
   // Spawning System (Fair: never blocks all 3 lanes, maintains passable vertical gap)
   function spawnRow() {
     // Choose 1 or 2 obstacles, never 3
-    const twoObstaclesChance = Math.min(0.55, 0.24 + (currentSpeed - 265) / 700);
+    const twoObstaclesChance = Math.min(0.52, 0.18 + (currentSpeed - BASE_SPEED) / 600);
     const count = Math.random() < twoObstaclesChance ? 2 : 1;
 
     const lanes = [0, 1, 2];
@@ -598,8 +601,8 @@
     }
 
     // Fair vertical gap scaled by speed + tallest obstacle in this row
-    const speedFactor = (currentSpeed - 265) * 0.28;
-    spawnDistanceAcc = maxObstacleHeight + 135 + speedFactor + Math.random() * 55;
+    const speedFactor = (currentSpeed - BASE_SPEED) * 0.34;
+    spawnDistanceAcc = maxObstacleHeight + 170 + speedFactor + Math.random() * 65;
   }
 
   function createObstacle(lane) {
@@ -715,7 +718,7 @@
     }
 
     // Gradual speed scaling
-    currentSpeed = Math.min(580, baseSpeed + distanceScore * 0.14);
+    currentSpeed = Math.min(MAX_SPEED, baseSpeed + distanceScore * 0.065);
     distanceScore += (currentSpeed * dt) / 14;
     score += (currentSpeed * dt) / 14;
 
