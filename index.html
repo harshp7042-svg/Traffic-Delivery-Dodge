@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ff4d2e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Traffic Delivery Dodge - Rush the Streets! A vibrant 2D endless runner dodging game." />
+  <title>Traffic Delivery Dodge</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff4d2e'/%3E%3Ccircle cx='32' cy='34' r='16' fill='%23ffd54f'/%3E%3Crect x='20' y='14' width='24' height='10' rx='4' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <div id="game-container">
+      <canvas id="gameCanvas" aria-label="Traffic Delivery Dodge game canvas"></canvas>
+
+      <!-- In-Game HUD -->
+      <header id="hud" class="hidden" aria-label="Game HUD">
+        <div class="hud-left">
+          <div class="hud-pill score-pill">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-value">0</span>
+          </div>
+          <div class="hud-pill coin-pill">
+            <span class="coin-dot" aria-hidden="true">₹</span>
+            <span id="hud-coins" class="hud-value">0</span>
+          </div>
+        </div>
+
+        <div id="hud-timer-pill" class="hud-pill timer-pill">
+          <span class="hud-label">TIME</span>
+          <span id="hud-timer" class="hud-value">30.0</span>
+        </div>
+
+        <div class="hud-right">
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound">
+            <span id="mute-icon">🔊</span>
+          </button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause Game" title="Pause">
+            ⏸
+          </button>
+        </div>
+      </header>
+
+      <!-- Start Screen Overlay -->
+      <section id="screen-start" class="overlay active" aria-label="Start Screen">
+        <div class="overlay-card start-card">
+          <div class="badge-high-score">
+            <span class="badge-star">★</span>
+            BEST: <strong id="start-high-score">0</strong>
+          </div>
+
+          <h1 class="game-title">
+            <span class="title-line-1">TRAFFIC</span>
+            <span class="title-line-2">DELIVERY</span>
+            <span class="title-line-3">DODGE</span>
+          </h1>
+          <p class="tagline">Rush the Streets!</p>
+
+          <div class="start-stats-row">
+            <div class="mini-stat">
+              <span class="mini-stat-label">COINS</span>
+              <span id="start-total-coins" class="mini-stat-val">0</span>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">PIZZAS</span>
+              <span id="start-total-deliveries" class="mini-stat-val">0</span>
+            </div>
+          </div>
+
+          <div class="btn-stack">
+            <button id="btn-play" class="arcade-btn btn-primary" type="button">PLAY</button>
+            <button id="btn-garage" class="arcade-btn btn-secondary" type="button">GARAGE</button>
+          </div>
+
+          <p class="controls-hint">Swipe, Tap Left/Right, or Arrow Keys / A &amp; D</p>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="screen-pause" class="overlay" aria-label="Pause Screen">
+        <div class="overlay-card">
+          <h2 class="overlay-title">PAUSED</h2>
+          <p class="overlay-sub">Take a breather, Shiba is waiting!</p>
+          <div class="btn-stack">
+            <button id="btn-resume" class="arcade-btn btn-primary" type="button">RESUME</button>
+            <button id="btn-restart-pause" class="arcade-btn btn-secondary" type="button">RESTART</button>
+            <button id="btn-quit-pause" class="arcade-btn btn-ghost" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="screen-gameover" class="overlay" aria-label="Game Over Screen">
+        <div class="overlay-card gameover-card">
+          <h2 id="gameover-heading" class="overlay-title">SHIFT OVER!</h2>
+          <p id="gameover-reason" class="overlay-sub">Watch out for traffic!</p>
+
+          <div class="results-grid">
+            <div class="result-box highlight">
+              <span class="result-label">RUN SCORE</span>
+              <span id="go-score" class="result-value">0</span>
+            </div>
+            <div class="result-box">
+              <span class="result-label">BEST SCORE</span>
+              <span id="go-best" class="result-value">0</span>
+            </div>
+            <div class="result-box">
+              <span class="result-label">COINS EARNED</span>
+              <span id="go-coins" class="result-value">+0</span>
+            </div>
+            <div class="result-box">
+              <span class="result-label">PIZZAS DELIVERED</span>
+              <span id="go-pizzas" class="result-value">0</span>
+            </div>
+          </div>
+
+          <div id="new-best-banner" class="new-best hidden">NEW HIGH SCORE!</div>
+
+          <div class="btn-stack">
+            <button id="btn-play-again" class="arcade-btn btn-primary" type="button">PLAY AGAIN</button>
+            <div class="btn-row">
+              <button id="btn-garage-go" class="arcade-btn btn-secondary" type="button">GARAGE</button>
+              <button id="btn-menu-go" class="arcade-btn btn-ghost" type="button">MENU</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Garage / Shop Overlay -->
+      <section id="screen-garage" class="overlay" aria-label="Scooter Garage">
+        <div class="overlay-card garage-card">
+          <div class="garage-header">
+            <h2 class="overlay-title">GARAGE</h2>
+            <div class="hud-pill coin-pill">
+              <span class="coin-dot" aria-hidden="true">₹</span>
+              <span id="garage-coins" class="hud-value">0</span>
+            </div>
+          </div>
+          <p class="overlay-sub">Customize your delivery scooter</p>
+
+          <div id="skin-list" class="skin-list"></div>
+
+          <button id="btn-garage-back" class="arcade-btn btn-ghost" type="button">BACK</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
