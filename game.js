@@ -523,11 +523,39 @@
 
     lastLaneSwitchTime = now;
     if (nextLane !== player.lane) {
+      const prevLane = player.lane;
       player.lane = nextLane;
       SoundFX.playSwoosh();
+      checkNearMissOnLaneShift(prevLane);
       return true;
     }
     return false;
+  }
+
+  function checkNearMissOnLaneShift(fromLane) {
+    const playerFrontY = player.y - player.height * 0.37;
+    const playerBackY = player.y + player.height * 0.37;
+    let awarded = false;
+
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (o.lane !== fromLane || o.nearMissAwarded) continue;
+
+      const obsBottomY = o.y + o.height * 0.39;
+      const obsTopY = o.y - o.height * 0.39;
+
+      // Obstacle is within ~120px ahead of player's front hitbox (or overlapping)
+      if (obsBottomY >= playerFrontY - 120 && obsTopY <= playerBackY) {
+        o.nearMissAwarded = true;
+        if (!awarded) {
+          awarded = true;
+          score += 15;
+          triggerHaptic(20);
+          addFloatingText(player.x, player.y - 34, "+15 CLOSE!", "#38bdf8", 15);
+          spawnBurst(player.x, player.y - 10, "#38bdf8", 6);
+        }
+      }
+    }
   }
 
   window.addEventListener("keydown", (e) => {
@@ -841,7 +869,7 @@
         if (hasShield) {
           hasShield = false;
           invulnTimer = 1.5;
-          o.nearMissed = true;
+          o.nearMissAwarded = true;
           SoundFX.playShieldBreak();
           triggerHaptic([35, 25, 45]);
           shakeTimer = 0.2;
@@ -852,16 +880,6 @@
         }
         triggerCrash();
         return;
-      }
-
-      // Near-Miss Bonus (+15 when passing in adjacent lane at same Y)
-      if (!o.nearMissed && yOverlap && Math.abs(player.lane - o.lane) === 1) {
-        o.nearMissed = true;
-        score += 15;
-        SoundFX.playSwoosh();
-        triggerHaptic(12);
-        addFloatingText(player.x, player.y - 34, "+15 CLOSE!", "#38bdf8", 15);
-        spawnBurst(player.x, player.y - 10, "#38bdf8", 6);
       }
     }
 
