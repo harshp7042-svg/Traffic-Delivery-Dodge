@@ -23,6 +23,7 @@
           <div class="hud-pill score-pill">
             <span class="hud-label">SCORE</span>
             <span id="hud-score" class="hud-value">0</span>
+            <span id="hud-combo-badge" class="combo-badge hidden">x2!</span>
           </div>
           <div class="hud-pill coin-pill">
             <span class="coin-dot" aria-hidden="true">₹</span>
@@ -91,7 +92,10 @@
 
           <div class="btn-stack">
             <button id="btn-play" class="arcade-btn btn-primary" type="button">PLAY</button>
-            <button id="btn-garage" class="arcade-btn btn-secondary" type="button">GARAGE</button>
+            <div class="btn-row">
+              <button id="btn-garage" class="arcade-btn btn-secondary" type="button">GARAGE</button>
+              <button id="btn-missions" class="arcade-btn btn-ghost" type="button">MISSIONS <span id="missions-badge" class="missions-count">0/3</span></button>
+            </div>
           </div>
 
           <p class="controls-hint">Swipe, Tap Left/Right, or Arrow Keys / A &amp; D</p>
@@ -140,6 +144,7 @@
 
           <div class="btn-stack">
             <button id="btn-play-again" class="arcade-btn btn-primary" type="button">PLAY AGAIN</button>
+            <button id="btn-share" class="arcade-btn btn-whatsapp" type="button">CHALLENGE FRIEND</button>
             <div class="btn-row">
               <button id="btn-garage-go" class="arcade-btn btn-secondary" type="button">GARAGE</button>
               <button id="btn-menu-go" class="arcade-btn btn-ghost" type="button">MENU</button>
@@ -165,6 +170,22 @@
           <button id="btn-garage-back" class="arcade-btn btn-ghost" type="button">BACK</button>
         </div>
       </section>
+
+      <!-- Daily Missions Overlay -->
+      <section id="screen-missions" class="overlay" aria-label="Daily Missions">
+        <div class="overlay-card missions-card">
+          <h2 class="overlay-title">DAILY MISSIONS</h2>
+          <p class="overlay-sub">Resets every day • Auto coin rewards</p>
+          <div id="mission-list" class="mission-list"></div>
+          <button id="btn-missions-back" class="arcade-btn btn-ghost" type="button">BACK</button>
+        </div>
+      </section>
+
+      <!-- Mission Complete Toast -->
+      <div id="mission-toast" class="mission-toast hidden" role="status" aria-live="polite">
+        <span class="toast-icon">🎯</span>
+        <span id="mission-toast-text">Mission Complete! +25₹</span>
+      </div>
     </div>
   </div>
 

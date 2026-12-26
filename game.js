@@ -74,6 +74,13 @@
   const screenPause = document.getElementById("screen-pause");
   const screenGameOver = document.getElementById("screen-gameover");
   const screenGarage = document.getElementById("screen-garage");
+  const screenMissions = document.getElementById("screen-missions");
+
+  const hudComboBadge = document.getElementById("hud-combo-badge");
+  const missionsBadge = document.getElementById("missions-badge");
+  const missionListEl = document.getElementById("mission-list");
+  const missionToast = document.getElementById("mission-toast");
+  const missionToastText = document.getElementById("mission-toast-text");
 
   const startHighScore = document.getElementById("start-high-score");
   const startTotalCoins = document.getElementById("start-total-coins");
@@ -136,11 +143,142 @@
     PAUSED: "paused",
     CRASHING: "crashing",
     GAMEOVER: "gameover",
-    GARAGE: "garage"
+    GARAGE: "garage",
+    MISSIONS: "missions"
   };
 
   let gameState = STATE.START;
   let previousOverlayState = STATE.START;
+
+  // Daily Mini-Missions (localStorage persisted, resets daily)
+  const MISSIONS_STORAGE_KEY = "tdd_missions_v1";
+  const MISSION_POOL = [
+    { id: "pizzas_10", title: "Deliver 10 Pizzas", type: "pizzas", target: 10, reward: 25 },
+    { id: "close_3_run", title: "3 Close Calls in 1 Run", type: "close_calls_run", target: 3, reward: 30 },
+    { id: "coins_150", title: "Collect 150 Coins", type: "coins", target: 150, reward: 35 },
+    { id: "pizzas_5", title: "Deliver 5 Pizzas", type: "pizzas", target: 5, reward: 15 },
+    { id: "close_5_run", title: "5 Close Calls in 1 Run", type: "close_calls_run", target: 5, reward: 45 },
+    { id: "coins_80", title: "Collect 80 Coins", type: "coins", target: 80, reward: 20 }
+  ];
+
+  function getTodayDateString() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function loadMissionsData() {
+    const today = getTodayDateString();
+    try {
+      const raw = localStorage.getItem(MISSIONS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.date === today && Array.isArray(parsed.missions) && parsed.missions.length === 3) {
+          return parsed;
+        }
+      }
+    } catch (_) {}
+
+    // Rotate 3 daily missions deterministically by date
+    const daySeed = today.split("-").reduce((acc, n) => acc + Number(n), 0);
+    const chosen = [];
+    for (let i = 0; i < 3; i++) {
+      const tmpl = MISSION_POOL[(daySeed + i) % MISSION_POOL.length];
+      chosen.push({ ...tmpl, progress: 0, completed: false });
+    }
+    const fresh = { date: today, missions: chosen };
+    saveMissionsData(fresh);
+    return fresh;
+  }
+
+  function saveMissionsData(data = missionsData) {
+    try {
+      localStorage.setItem(MISSIONS_STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  let missionsData = loadMissionsData();
+  let missionToastTimer = null;
+
+  function showMissionToast(text) {
+    if (!missionToast) return;
+    missionToastText.textContent = text;
+    missionToast.classList.remove("hidden");
+    if (missionToastTimer) clearTimeout(missionToastTimer);
+    missionToastTimer = setTimeout(() => {
+      missionToast.classList.add("hidden");
+    }, 2600);
+  }
+
+  function updateMissionProgress(type, amount, isRunMax = false) {
+    let changed = false;
+    missionsData.missions.forEach((m) => {
+      if (m.completed || m.type !== type) return;
+      m.progress = isRunMax ? Math.max(m.progress, amount) : m.progress + amount;
+      changed = true;
+      if (m.progress >= m.target) {
+        m.progress = m.target;
+        m.completed = true;
+        saveData.totalCoins += m.reward;
+        persistSaveData();
+        syncStartStats();
+        SoundFX.playPowerup();
+        showMissionToast(`${m.title} • +${m.reward}₹!`);
+      }
+    });
+    if (changed) {
+      saveMissionsData();
+      syncMissionsBadge();
+    }
+  }
+
+  function syncMissionsBadge() {
+    if (!missionsBadge) return;
+    const done = missionsData.missions.filter((m) => m.completed).length;
+    missionsBadge.textContent = `${done}/3`;
+  }
+
+  function renderMissions() {
+    if (!missionListEl) return;
+    missionListEl.innerHTML = "";
+    missionsData.missions.forEach((m) => {
+      const item = document.createElement("div");
+      item.className = "mission-item" + (m.completed ? " done" : "");
+
+      const top = document.createElement("div");
+      top.className = "mission-top";
+      const title = document.createElement("span");
+      title.className = "mission-title";
+      title.textContent = m.completed ? `✓ ${m.title}` : m.title;
+      const reward = document.createElement("span");
+      reward.className = "mission-reward";
+      reward.textContent = m.completed ? "CLAIMED" : `+${m.reward}₹`;
+      top.appendChild(title);
+      top.appendChild(reward);
+
+      const barRow = document.createElement("div");
+      barRow.className = "mission-bar-row";
+      const track = document.createElement("div");
+      track.className = "mission-bar-track";
+      const fill = document.createElement("div");
+      fill.className = "mission-bar-fill";
+      const pct = Math.min(100, (m.progress / m.target) * 100);
+      fill.style.width = `${pct}%`;
+      track.appendChild(fill);
+
+      const prog = document.createElement("span");
+      prog.className = "mission-progress-text";
+      prog.textContent = `${Math.min(m.progress, m.target)}/${m.target}`;
+
+      barRow.appendChild(track);
+      barRow.appendChild(prog);
+      item.appendChild(top);
+      item.appendChild(barRow);
+      missionListEl.appendChild(item);
+    });
+  }
 
   // Run Variables
   const BASE_SPEED = 180;
@@ -165,6 +303,7 @@
   let distanceScore = 0;
   let runCoins = 0;
   let runPizzas = 0;
+  let runCloseCalls = 0;
   let timeLeft = 30.0;
   let baseSpeed = BASE_SPEED;
   let currentSpeed = BASE_SPEED;
@@ -172,6 +311,27 @@
   let magnetTimer = 0;
   let hasShield = false;
   let invulnTimer = 0;
+
+  // Combo Multiplier (x1 -> x2 -> x3 -> x4 max, 6s window)
+  const COMBO_WINDOW = 6.0;
+  let comboCount = 0;
+  let comboTimer = 0;
+  let lastHonkTime = 0;
+
+  // Dynamic Day -> Sunset -> Night & Weather state
+  let sunsetWeight = 0;
+  let nightWeight = 0;
+  let weatherType = "clear"; // "clear" | "rain" | "fog"
+  let weatherIntensity = 0;
+  let rainDrops = [];
+  for (let i = 0; i < 36; i++) {
+    rainDrops.push({
+      x: Math.random() * VW,
+      y: Math.random() * VH,
+      len: 12 + Math.random() * 14,
+      spd: 420 + Math.random() * 140
+    });
+  }
 
   // Effects
   let hitstopTimer = 0;
@@ -248,6 +408,7 @@
     distanceScore = 0;
     runCoins = 0;
     runPizzas = 0;
+    runCloseCalls = 0;
     timeLeft = 30.0;
     baseSpeed = BASE_SPEED;
     currentSpeed = BASE_SPEED;
@@ -258,6 +419,12 @@
     magnetTimer = 0;
     hasShield = false;
     invulnTimer = 0;
+    comboCount = 0;
+    comboTimer = 0;
+    sunsetWeight = 0;
+    nightWeight = 0;
+    weatherType = "clear";
+    weatherIntensity = 0;
 
     player.lane = 1;
     player.x = LANE_CENTERS[1];
@@ -276,8 +443,8 @@
 
   // UI Helpers
   function showOverlay(target) {
-    [screenStart, screenPause, screenGameOver, screenGarage].forEach((el) => {
-      el.classList.remove("active");
+    [screenStart, screenPause, screenGameOver, screenGarage, screenMissions].forEach((el) => {
+      if (el) el.classList.remove("active");
     });
     if (target) {
       target.classList.add("active");
@@ -301,10 +468,34 @@
     startTotalDeliveries.textContent = saveData.totalDeliveries.toLocaleString();
   }
 
+  function getComboMultiplier() {
+    return Math.min(4, 1 + comboCount);
+  }
+
+  function advanceCombo() {
+    comboCount = Math.min(3, comboCount + 1);
+    comboTimer = COMBO_WINDOW;
+  }
+
+  function resetCombo() {
+    comboCount = 0;
+    comboTimer = 0;
+  }
+
   function updateHUD() {
     hudScore.textContent = Math.floor(score).toLocaleString();
     hudCoins.textContent = runCoins.toLocaleString();
     hudTimer.textContent = Math.max(0, timeLeft).toFixed(1);
+
+    if (hudComboBadge) {
+      const mult = getComboMultiplier();
+      if (mult > 1 && gameState === STATE.PLAYING) {
+        hudComboBadge.textContent = `x${mult}!`;
+        hudComboBadge.classList.remove("hidden");
+      } else {
+        hudComboBadge.classList.add("hidden");
+      }
+    }
 
     if (timeLeft <= 7.0 && gameState === STATE.PLAYING) {
       hudTimerPill.classList.add("timer-danger");
@@ -549,10 +740,18 @@
         o.nearMissAwarded = true;
         if (!awarded) {
           awarded = true;
-          score += 15;
+          advanceCombo();
+          const pts = 15 * getComboMultiplier();
+          score += pts;
+          runCloseCalls += 1;
+          updateMissionProgress("close_calls_run", runCloseCalls, true);
           triggerHaptic(20);
-          addFloatingText(player.x, player.y - 34, "+15 CLOSE!", "#38bdf8", 15);
+          addFloatingText(player.x, player.y - 34, `+${pts} CLOSE!`, "#38bdf8", 15);
           spawnBurst(player.x, player.y - 10, "#38bdf8", 6);
+          if ((o.type === "auto" || o.type === "bus") && performance.now() - lastHonkTime > 700) {
+            lastHonkTime = performance.now();
+            SoundFX.playHonk();
+          }
         }
       }
     }
@@ -640,6 +839,32 @@
   document.getElementById("btn-garage").addEventListener("click", () => openGarage(STATE.START));
   document.getElementById("btn-garage-go").addEventListener("click", () => openGarage(STATE.GAMEOVER));
   document.getElementById("btn-garage-back").addEventListener("click", closeGarage);
+  document.getElementById("btn-missions").addEventListener("click", () => {
+    SoundFX.playClick();
+    gameState = STATE.MISSIONS;
+    renderMissions();
+    showOverlay(screenMissions);
+  });
+  document.getElementById("btn-missions-back").addEventListener("click", () => {
+    SoundFX.playClick();
+    gameState = STATE.START;
+    showOverlay(screenStart);
+  });
+  document.getElementById("btn-share").addEventListener("click", () => {
+    SoundFX.playClick();
+    const finalScore = Math.floor(score);
+    const shareText = `I scored ${finalScore.toLocaleString()} and delivered ${runPizzas} pizzas in Traffic Delivery Dodge! Can you beat my run? https://traffic-delivery-dodge.vercel.app/`;
+    if (navigator.share) {
+      navigator.share({
+        title: "Traffic Delivery Dodge",
+        text: shareText,
+        url: "https://traffic-delivery-dodge.vercel.app/"
+      }).catch(() => {});
+    } else {
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+      window.open(waUrl, "_blank", "noopener");
+    }
+  });
   btnPause.addEventListener("click", () => {
     if (gameState === STATE.PLAYING) pauseGame();
     else if (gameState === STATE.PAUSED) resumeGame();
@@ -710,12 +935,12 @@
       type = "auto";
       width = 50;
       height = 72;
-      speedMult = 0.22; // Auto-rickshaw cruises forward
+      speedMult = 0.16 + Math.random() * 0.22; // Moving traffic with varying speeds
     } else if (r < 0.48) {
       type = "bus";
       width = 58;
       height = 114; // Taller hitbox
-      speedMult = 0.28;
+      speedMult = 0.22 + Math.random() * 0.16;
     } else if (r < 0.76) {
       type = "cone";
       width = 30;
@@ -839,9 +1064,47 @@
       spawnRow();
     }
 
-    // Power-up & invulnerability timers
+    // Power-up, combo & invulnerability timers
     if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
     if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) resetCombo();
+    }
+
+    // Dynamic Day -> Sunset -> Night cycle (smoothly based on score)
+    const cyclePos = (score % 1300) / 1300; // 0..1
+    let targetSunset = 0;
+    let targetNight = 0;
+    if (cyclePos >= 0.25 && cyclePos < 0.52) {
+      targetSunset = Math.sin(((cyclePos - 0.25) / 0.27) * Math.PI);
+    } else if (cyclePos >= 0.52 && cyclePos < 0.88) {
+      targetNight = Math.sin(((cyclePos - 0.52) / 0.36) * Math.PI);
+    }
+    const todLerp = 1 - Math.exp(-1.8 * dt);
+    sunsetWeight += (targetSunset - sunsetWeight) * todLerp;
+    nightWeight += (targetNight - nightWeight) * todLerp;
+
+    // Weather Variation (after 250 score, alternating clear / rain / fog segments)
+    let targetWeather = "clear";
+    if (score > 250) {
+      const seg = Math.floor((score - 250) / 380) % 3;
+      targetWeather = seg === 1 ? "rain" : seg === 2 ? "fog" : "clear";
+    }
+    weatherType = targetWeather;
+    const targetWInt = weatherType === "clear" ? 0 : 1;
+    weatherIntensity += (targetWInt - weatherIntensity) * (1 - Math.exp(-1.5 * dt));
+
+    if (weatherIntensity > 0.05 && weatherType === "rain") {
+      rainDrops.forEach((rd) => {
+        rd.x -= rd.spd * 0.22 * dt;
+        rd.y += rd.spd * dt;
+        if (rd.y > VH + 20 || rd.x < -20) {
+          rd.x = Math.random() * (VW + 60);
+          rd.y = -20;
+        }
+      });
+    }
 
     // Obstacles, Near-Miss Bonus & Forgiving Collision
     const pHitW = player.width * 0.72;
@@ -866,6 +1129,7 @@
         if (invulnTimer > 0) {
           continue;
         }
+        resetCombo();
         if (hasShield) {
           hasShield = false;
           invulnTimer = 1.5;
@@ -918,19 +1182,26 @@
   }
 
   function collectPickup(p) {
+    const mult = getComboMultiplier();
     if (p.type === "coin") {
       SoundFX.playCoin();
       triggerHaptic(10);
-      score += 10;
+      const pts = 10 * mult;
+      score += pts;
       runCoins += 1;
-      addFloatingText(p.x, p.y - 10, "+10", "#fde047");
+      if (comboTimer > 0) comboTimer = COMBO_WINDOW; // Refresh active combo
+      updateMissionProgress("coins", 1, false);
+      addFloatingText(p.x, p.y - 10, `+${pts}`, "#fde047");
       spawnBurst(p.x, p.y, "#fde047", 7);
     } else if (p.type === "pizza") {
       SoundFX.playPizza();
       triggerHaptic(15);
-      score += 25;
+      advanceCombo();
+      const pts = 25 * getComboMultiplier();
+      score += pts;
       runPizzas += 1;
-      addFloatingText(p.x, p.y - 12, "+25 PIZZA!", "#fb923c");
+      updateMissionProgress("pizzas", 1, false);
+      addFloatingText(p.x, p.y - 12, `+${pts} PIZZA!`, "#fb923c");
       spawnBurst(p.x, p.y, "#fb923c", 10);
     } else if (p.type === "stopwatch") {
       SoundFX.playBoost();
@@ -1046,6 +1317,7 @@
     drawObstacles();
     drawParticles();
     drawPlayer();
+    drawAmbientAndWeather();
     drawFloatingTexts();
 
     // Crash Flash
@@ -1084,9 +1356,15 @@
       ctx.fillRect(ROAD_RIGHT, y, 6, curbH);
     }
 
-    // Asphalt Road
-    ctx.fillStyle = "#3b4054";
+    // Asphalt Road (darkens slightly at night for crisp contrast)
+    ctx.fillStyle = nightWeight > 0.35 ? "#262b3d" : "#3b4054";
     ctx.fillRect(ROAD_LEFT, 0, ROAD_WIDTH, VH);
+
+    // Subtle wet road sheen during monsoon rain
+    if (weatherType === "rain" && weatherIntensity > 0.05) {
+      ctx.fillStyle = `rgba(125, 211, 252, ${(weatherIntensity * 0.09).toFixed(3)})`;
+      ctx.fillRect(ROAD_LEFT + 8, 0, ROAD_WIDTH - 16, VH);
+    }
 
     // Subtle road edge shading
     ctx.fillStyle = "rgba(0,0,0,0.14)";
@@ -1153,6 +1431,14 @@
         ctx.font = "bold 8px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(sp.palette.sign, x + (isLeft ? 16 : 28), sp.y + 3);
+
+        // Softly lit warm shopfront windows at night
+        if (nightWeight > 0.2) {
+          ctx.fillStyle = `rgba(253, 224, 71, ${(nightWeight * 0.55).toFixed(3)})`;
+          const winX = isLeft ? x + 6 : x + 22;
+          ctx.fillRect(winX, y + 10, 14, 12);
+          ctx.fillRect(winX, y + 54, 14, 12);
+        }
       }
     });
   }
@@ -1207,6 +1493,11 @@
     ctx.beginPath();
     ctx.arc(0, -30, 4.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Night headlight cone
+    if (nightWeight > 0.2) {
+      drawHeadlightCone(0, 28, 36, 86, nightWeight * 0.28, false);
+    }
 
     // Roof rib lines
     ctx.strokeStyle = "#ca8a04";
@@ -1589,6 +1880,11 @@
     ctx.fillStyle = skin.body;
     ctx.fillRect(-4, -12, 8, 12);
 
+    // Night headlight cone in front of scooter
+    if (nightWeight > 0.2) {
+      drawHeadlightCone(0, -34, 48, 125, nightWeight * 0.34, true);
+    }
+
     // Yellow/Orange Delivery Backpack
     const grad = ctx.createLinearGradient(-13, 4, 13, 24);
     grad.addColorStop(0, "#fbbf24");
@@ -1601,6 +1897,58 @@
     ctx.stroke();
 
     ctx.restore();
+  }
+
+  function drawHeadlightCone(x, y, spread, length, alpha, pointingUp) {
+    ctx.save();
+    const dir = pointingUp ? -1 : 1;
+    const grad = ctx.createLinearGradient(x, y, x, y + dir * length);
+    grad.addColorStop(0, `rgba(254, 240, 138, ${alpha.toFixed(3)})`);
+    grad.addColorStop(1, "rgba(254, 240, 138, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y);
+    ctx.lineTo(x - spread, y + dir * length);
+    ctx.lineTo(x + spread, y + dir * length);
+    ctx.lineTo(x + 5, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAmbientAndWeather() {
+    // Sunset / Night ambient tint
+    if (sunsetWeight > 0.02) {
+      ctx.fillStyle = `rgba(255, 135, 45, ${(sunsetWeight * 0.18).toFixed(3)})`;
+      ctx.fillRect(0, 0, VW, VH);
+    }
+    if (nightWeight > 0.02) {
+      ctx.fillStyle = `rgba(12, 18, 48, ${(nightWeight * 0.38).toFixed(3)})`;
+      ctx.fillRect(0, 0, VW, VH);
+    }
+
+    // Weather overlays (kept subtle for obstacle readability)
+    if (weatherIntensity > 0.04) {
+      if (weatherType === "rain") {
+        ctx.save();
+        ctx.strokeStyle = `rgba(186, 230, 253, ${(weatherIntensity * 0.42).toFixed(3)})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        rainDrops.forEach((rd) => {
+          ctx.moveTo(rd.x, rd.y);
+          ctx.lineTo(rd.x - rd.len * 0.25, rd.y + rd.len);
+        });
+        ctx.stroke();
+        ctx.restore();
+      } else if (weatherType === "fog") {
+        const fogGrad = ctx.createLinearGradient(0, 0, 0, VH);
+        fogGrad.addColorStop(0, `rgba(226, 232, 240, ${(weatherIntensity * 0.28).toFixed(3)})`);
+        fogGrad.addColorStop(0.55, `rgba(226, 232, 240, ${(weatherIntensity * 0.10).toFixed(3)})`);
+        fogGrad.addColorStop(1, "rgba(226, 232, 240, 0)");
+        ctx.fillStyle = fogGrad;
+        ctx.fillRect(0, 0, VW, VH);
+      }
+    }
   }
 
   function drawParticles() {
@@ -1665,5 +2013,6 @@
   syncMuteUI();
   syncHapticUI();
   syncStartStats();
+  syncMissionsBadge();
   requestAnimationFrame(loop);
 })();

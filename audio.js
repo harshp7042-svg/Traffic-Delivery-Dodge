@@ -151,6 +151,12 @@ const SoundFX = (() => {
     playTone(480, 120, 0.24, "triangle", 0.22, 0.04);
   }
 
+  function playHonk() {
+    // Crisp dual-tone Indian auto/bus horn
+    playTone(392, 385, 0.09, "sawtooth", 0.075, 0);
+    playTone(494, 488, 0.09, "triangle", 0.075, 0);
+  }
+
   return {
     unlock,
     isMuted,
@@ -162,6 +168,7 @@ const SoundFX = (() => {
     playCrash,
     playClick,
     playPowerup,
-    playShieldBreak
+    playShieldBreak,
+    playHonk
   };
 })();

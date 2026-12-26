@@ -525,6 +525,157 @@ body {
   opacity: 0.55;
 }
 
+/* Combo Badge */
+.combo-badge {
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 2px;
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.7);
+  animation: comboPop 0.35s ease-out infinite alternate;
+}
+
+.combo-badge.hidden {
+  display: none;
+}
+
+@keyframes comboPop {
+  from { transform: scale(1); }
+  to { transform: scale(1.12); }
+}
+
+/* WhatsApp / Share Button */
+.btn-whatsapp {
+  background: linear-gradient(180deg, #25d366, #128c7e);
+  color: #ffffff;
+  box-shadow: 0 5px 0 #075e54, 0 8px 18px rgba(37, 211, 102, 0.3);
+}
+
+.btn-whatsapp:active {
+  box-shadow: 0 2px 0 #075e54;
+}
+
+/* Missions */
+.missions-count {
+  display: inline-block;
+  background: rgba(255, 213, 79, 0.22);
+  color: #ffe066;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-left: 3px;
+}
+
+.mission-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.mission-item {
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.mission-item.done {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.mission-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.mission-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mission-reward {
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.16);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.mission-item.done .mission-reward {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.24);
+}
+
+.mission-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mission-bar-track {
+  flex: 1;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mission-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  border-radius: 999px;
+}
+
+.mission-item.done .mission-bar-fill {
+  background: #22c55e;
+}
+
+.mission-progress-text {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mission Toast */
+.mission-toast {
+  position: absolute;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(20, 83, 45, 0.94);
+  border: 2px solid #4ade80;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 7px 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.mission-toast.hidden {
+  display: none;
+}
+
 .new-best.hidden {
   display: none;
 }
