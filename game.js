@@ -458,22 +458,24 @@
 
   // Controls
   let lastLaneSwitchTime = 0;
-  const LANE_SWITCH_COOLDOWN_MS = 100;
+  const LANE_SWITCH_COOLDOWN_MS = 150;
 
   function switchLane(dir) {
-    if (gameState !== STATE.PLAYING) return;
+    if (gameState !== STATE.PLAYING) return false;
     const now = performance.now();
-    if (now - lastLaneSwitchTime < LANE_SWITCH_COOLDOWN_MS) return;
+    if (now - lastLaneSwitchTime < LANE_SWITCH_COOLDOWN_MS) return false;
 
     const nextLane = dir < 0
       ? Math.max(0, player.lane - 1)
       : Math.min(2, player.lane + 1);
 
+    lastLaneSwitchTime = now;
     if (nextLane !== player.lane) {
       player.lane = nextLane;
-      lastLaneSwitchTime = now;
       SoundFX.playSwoosh();
+      return true;
     }
+    return false;
   }
 
   window.addEventListener("keydown", (e) => {
@@ -498,11 +500,11 @@
     }
   });
 
-  // Unified Pointer Controls (Touch Swipe + Tap Left/Right Half without touch/mouse double-trigger)
+  // Unified Pointer Controls with strict single-step gesture lock
   let activePointerId = null;
   let pointerStartX = null;
   let pointerStartY = null;
-  let swipeHandled = false;
+  let gestureHandled = false;
 
   canvas.addEventListener("pointerdown", (e) => {
     if (gameState !== STATE.PLAYING || activePointerId !== null) return;
@@ -512,30 +514,32 @@
     activePointerId = e.pointerId;
     pointerStartX = e.clientX;
     pointerStartY = e.clientY;
-    swipeHandled = false;
+    gestureHandled = false;
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (gameState !== STATE.PLAYING || e.pointerId !== activePointerId || swipeHandled) return;
+    if (gameState !== STATE.PLAYING || e.pointerId !== activePointerId || gestureHandled) return;
     const dx = e.clientX - pointerStartX;
     const dy = e.clientY - pointerStartY;
     if (Math.abs(dx) > 26 && Math.abs(dx) > Math.abs(dy)) {
+      gestureHandled = true;
       switchLane(dx > 0 ? 1 : -1);
-      swipeHandled = true;
     }
   });
 
   canvas.addEventListener("pointerup", (e) => {
     if (e.pointerId !== activePointerId) return;
-    if (gameState === STATE.PLAYING && !swipeHandled) {
+    if (gameState === STATE.PLAYING && !gestureHandled) {
+      gestureHandled = true;
       const rect = canvas.getBoundingClientRect();
-      const relX = e.clientX - rect.left;
-      switchLane(relX < rect.width / 2 ? -1 : 1);
+      const x = e.clientX - rect.left;
+      const isLeft = x < rect.width / 2;
+      switchLane(isLeft ? -1 : 1);
     }
     activePointerId = null;
     pointerStartX = null;
     pointerStartY = null;
-    swipeHandled = false;
+    gestureHandled = false;
   });
 
   canvas.addEventListener("pointercancel", (e) => {
@@ -543,7 +547,7 @@
     activePointerId = null;
     pointerStartX = null;
     pointerStartY = null;
-    swipeHandled = false;
+    gestureHandled = false;
   });
 
   // Button Bindings
@@ -725,10 +729,11 @@
     roadScroll = (roadScroll + currentSpeed * dt) % 64;
     parallaxScroll = (parallaxScroll + currentSpeed * 0.45 * dt) % 200;
 
-    // Player lane interpolation & lean/tilt
+    // Player lane interpolation & lean/tilt (frame-rate independent for 60/90/120/144Hz)
     const targetX = LANE_CENTERS[player.lane];
     const diffX = targetX - player.x;
-    player.x += diffX * Math.min(1, dt * 15);
+    const lerpFactor = 1 - Math.exp(-15 * dt);
+    player.x += diffX * lerpFactor;
     player.tilt = Math.max(-0.24, Math.min(0.24, diffX * 0.0045));
 
     emitExhaust(dt);

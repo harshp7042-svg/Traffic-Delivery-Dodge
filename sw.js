@@ -1,4 +1,4 @@
-const CACHE_NAME = "traffic-delivery-dodge-v1";
+const CACHE_NAME = "traffic-dodge-v2";
 const ASSETS = [
   "./",
   "./index.html",
