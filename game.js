@@ -454,11 +454,21 @@
   }
 
   // Controls
+  let lastLaneSwitchTime = 0;
+  const LANE_SWITCH_COOLDOWN_MS = 100;
+
   function switchLane(dir) {
     if (gameState !== STATE.PLAYING) return;
-    const nextLane = Math.max(0, Math.min(2, player.lane + dir));
+    const now = performance.now();
+    if (now - lastLaneSwitchTime < LANE_SWITCH_COOLDOWN_MS) return;
+
+    const nextLane = dir < 0
+      ? Math.max(0, player.lane - 1)
+      : Math.min(2, player.lane + 1);
+
     if (nextLane !== player.lane) {
       player.lane = nextLane;
+      lastLaneSwitchTime = now;
       SoundFX.playSwoosh();
     }
   }
@@ -466,14 +476,18 @@
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
       e.preventDefault();
+      if (e.repeat) return;
       switchLane(-1);
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       e.preventDefault();
+      if (e.repeat) return;
       switchLane(1);
     } else if (e.key === "Escape" || e.key === "p" || e.key === "P") {
+      if (e.repeat) return;
       if (gameState === STATE.PLAYING) pauseGame();
       else if (gameState === STATE.PAUSED) resumeGame();
     } else if (e.key === "Enter" || e.key === " ") {
+      if (e.repeat) return;
       if (gameState === STATE.START || gameState === STATE.GAMEOVER) {
         e.preventDefault();
         startGame();
@@ -481,50 +495,52 @@
     }
   });
 
-  // Touch Swipe + Tap Left/Right Half
-  let touchStartX = null;
-  let touchStartY = null;
+  // Unified Pointer Controls (Touch Swipe + Tap Left/Right Half without touch/mouse double-trigger)
+  let activePointerId = null;
+  let pointerStartX = null;
+  let pointerStartY = null;
   let swipeHandled = false;
 
-  canvas.addEventListener("touchstart", (e) => {
-    if (gameState !== STATE.PLAYING) return;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (gameState !== STATE.PLAYING || activePointerId !== null) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
     SoundFX.unlock();
-    const t = e.touches[0];
-    touchStartX = t.clientX;
-    touchStartY = t.clientY;
+    activePointerId = e.pointerId;
+    pointerStartX = e.clientX;
+    pointerStartY = e.clientY;
     swipeHandled = false;
-  }, { passive: true });
+  });
 
-  canvas.addEventListener("touchmove", (e) => {
-    if (gameState !== STATE.PLAYING || touchStartX === null || swipeHandled) return;
-    const t = e.touches[0];
-    const dx = t.clientX - touchStartX;
-    const dy = t.clientY - touchStartY;
+  canvas.addEventListener("pointermove", (e) => {
+    if (gameState !== STATE.PLAYING || e.pointerId !== activePointerId || swipeHandled) return;
+    const dx = e.clientX - pointerStartX;
+    const dy = e.clientY - pointerStartY;
     if (Math.abs(dx) > 26 && Math.abs(dx) > Math.abs(dy)) {
       switchLane(dx > 0 ? 1 : -1);
       swipeHandled = true;
     }
-  }, { passive: true });
+  });
 
-  canvas.addEventListener("touchend", (e) => {
-    if (gameState !== STATE.PLAYING || touchStartX === null) return;
-    if (!swipeHandled) {
+  canvas.addEventListener("pointerup", (e) => {
+    if (e.pointerId !== activePointerId) return;
+    if (gameState === STATE.PLAYING && !swipeHandled) {
       const rect = canvas.getBoundingClientRect();
-      const t = e.changedTouches[0];
-      const relX = t.clientX - rect.left;
+      const relX = e.clientX - rect.left;
       switchLane(relX < rect.width / 2 ? -1 : 1);
     }
-    touchStartX = null;
-    touchStartY = null;
-  }, { passive: true });
+    activePointerId = null;
+    pointerStartX = null;
+    pointerStartY = null;
+    swipeHandled = false;
+  });
 
-  // Desktop mouse tap left/right half
-  canvas.addEventListener("mousedown", (e) => {
-    if (gameState !== STATE.PLAYING) return;
-    SoundFX.unlock();
-    const rect = canvas.getBoundingClientRect();
-    const relX = e.clientX - rect.left;
-    switchLane(relX < rect.width / 2 ? -1 : 1);
+  canvas.addEventListener("pointercancel", (e) => {
+    if (e.pointerId !== activePointerId) return;
+    activePointerId = null;
+    pointerStartX = null;
+    pointerStartY = null;
+    swipeHandled = false;
   });
 
   // Button Bindings
