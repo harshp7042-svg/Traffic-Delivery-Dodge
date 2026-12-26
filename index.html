@@ -36,6 +36,9 @@
         </div>
 
         <div class="hud-right">
+          <button id="btn-haptic" class="icon-btn" type="button" aria-label="Toggle Haptics" title="Toggle Haptics">
+            <span id="haptic-icon">📳</span>
+          </button>
           <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound">
             <span id="mute-icon">🔊</span>
           </button>
@@ -44,6 +47,21 @@
           </button>
         </div>
       </header>
+
+      <!-- Active Power-ups HUD -->
+      <div id="hud-powerups" class="hidden" aria-live="polite">
+        <div id="magnet-bar-wrap" class="powerup-pill magnet-pill hidden">
+          <span class="powerup-icon" aria-hidden="true">🧲</span>
+          <div class="magnet-bar-track">
+            <div id="magnet-bar-fill" class="magnet-bar-fill"></div>
+          </div>
+          <span id="magnet-time" class="powerup-time">6.0s</span>
+        </div>
+        <div id="shield-pill" class="powerup-pill shield-pill hidden">
+          <span class="powerup-icon" aria-hidden="true">🪖</span>
+          <span class="powerup-label">SHIELD READY</span>
+        </div>
+      </div>
 
       <!-- Start Screen Overlay -->
       <section id="screen-start" class="overlay active" aria-label="Start Screen">

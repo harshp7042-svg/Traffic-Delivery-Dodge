@@ -60,7 +60,15 @@
   const hudTimerPill = document.getElementById("hud-timer-pill");
   const btnMute = document.getElementById("btn-mute");
   const muteIcon = document.getElementById("mute-icon");
+  const btnHaptic = document.getElementById("btn-haptic");
+  const hapticIcon = document.getElementById("haptic-icon");
   const btnPause = document.getElementById("btn-pause");
+
+  const hudPowerups = document.getElementById("hud-powerups");
+  const magnetBarWrap = document.getElementById("magnet-bar-wrap");
+  const magnetBarFill = document.getElementById("magnet-bar-fill");
+  const magnetTimeEl = document.getElementById("magnet-time");
+  const shieldPill = document.getElementById("shield-pill");
 
   const screenStart = document.getElementById("screen-start");
   const screenPause = document.getElementById("screen-pause");
@@ -137,6 +145,21 @@
   // Run Variables
   const BASE_SPEED = 180;
   const MAX_SPEED = 410;
+  const MAGNET_DURATION = 6.0;
+
+  let hapticsEnabled = true;
+  try {
+    hapticsEnabled = localStorage.getItem("tdd_haptics") !== "false";
+  } catch (_) {}
+
+  function triggerHaptic(pattern) {
+    if (!hapticsEnabled) return;
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate(pattern);
+      } catch (_) {}
+    }
+  }
 
   let score = 0;
   let distanceScore = 0;
@@ -146,6 +169,9 @@
   let baseSpeed = BASE_SPEED;
   let currentSpeed = BASE_SPEED;
   let elapsed = 0;
+  let magnetTimer = 0;
+  let hasShield = false;
+  let invulnTimer = 0;
 
   // Effects
   let hitstopTimer = 0;
@@ -229,6 +255,9 @@
     shakeTimer = 0;
     shakeIntensity = 0;
     flashAlpha = 0;
+    magnetTimer = 0;
+    hasShield = false;
+    invulnTimer = 0;
 
     player.lane = 1;
     player.x = LANE_CENTERS[1];
@@ -260,6 +289,12 @@
     muteIcon.textContent = muted ? "🔇" : "🔊";
   }
 
+  function syncHapticUI() {
+    if (!btnHaptic) return;
+    hapticIcon.textContent = hapticsEnabled ? "📳" : "📴";
+    btnHaptic.classList.toggle("off", !hapticsEnabled);
+  }
+
   function syncStartStats() {
     startHighScore.textContent = saveData.highScore.toLocaleString();
     startTotalCoins.textContent = saveData.totalCoins.toLocaleString();
@@ -275,6 +310,21 @@
       hudTimerPill.classList.add("timer-danger");
     } else {
       hudTimerPill.classList.remove("timer-danger");
+    }
+
+    if (gameState === STATE.PLAYING && (magnetTimer > 0 || hasShield)) {
+      hudPowerups.classList.remove("hidden");
+      if (magnetTimer > 0) {
+        magnetBarWrap.classList.remove("hidden");
+        const pct = Math.max(0, Math.min(100, (magnetTimer / MAGNET_DURATION) * 100));
+        magnetBarFill.style.width = `${pct}%`;
+        magnetTimeEl.textContent = `${magnetTimer.toFixed(1)}s`;
+      } else {
+        magnetBarWrap.classList.add("hidden");
+      }
+      shieldPill.classList.toggle("hidden", !hasShield);
+    } else {
+      hudPowerups.classList.add("hidden");
     }
   }
 
@@ -401,6 +451,7 @@
 
   function triggerCrash() {
     SoundFX.playCrash();
+    triggerHaptic([45, 30, 55]);
     gameState = STATE.CRASHING;
     gameOverReasonText = "Crashed in traffic!";
     hitstopTimer = 0.14;
@@ -428,6 +479,7 @@
   function finishGameOver(heading = "SHIFT OVER!", reason = "Watch out for traffic!") {
     gameState = STATE.GAMEOVER;
     hud.classList.add("hidden");
+    hudPowerups.classList.add("hidden");
     hudTimerPill.classList.remove("timer-danger");
 
     const finalScore = Math.floor(score);
@@ -569,6 +621,16 @@
     SoundFX.toggleMute();
     syncMuteUI();
   });
+  if (btnHaptic) {
+    btnHaptic.addEventListener("click", () => {
+      hapticsEnabled = !hapticsEnabled;
+      try {
+        localStorage.setItem("tdd_haptics", String(hapticsEnabled));
+      } catch (_) {}
+      syncHapticUI();
+      if (hapticsEnabled) triggerHaptic(15);
+    });
+  }
 
   // Spawning System (Fair: never blocks all 3 lanes, maintains passable vertical gap)
   function spawnRow() {
@@ -653,11 +715,15 @@
   function createPickup(lane) {
     const r = Math.random();
     let type = "coin";
-    if (timeLeft < 18 && r < 0.18) {
+    if (timeLeft < 18 && r < 0.17) {
       type = "stopwatch";
-    } else if (r < 0.11) {
+    } else if (r < 0.10) {
       type = "stopwatch";
-    } else if (r < 0.34) {
+    } else if (r < 0.16 && magnetTimer <= 0) {
+      type = "magnet";
+    } else if (r < 0.21 && !hasShield) {
+      type = "shield";
+    } else if (r < 0.41) {
       type = "pizza";
     }
 
@@ -745,7 +811,11 @@
       spawnRow();
     }
 
-    // Obstacles & Forgiving Collision
+    // Power-up & invulnerability timers
+    if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
+    if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+
+    // Obstacles, Near-Miss Bonus & Forgiving Collision
     const pHitW = player.width * 0.72;
     const pHitH = player.height * 0.74;
 
@@ -761,20 +831,55 @@
 
       const oHitW = o.width * 0.78;
       const oHitH = o.height * 0.78;
+      const yOverlap = Math.abs(player.y - o.y) < (pHitH + oHitH) * 0.5;
+      const xOverlap = Math.abs(player.x - o.x) < (pHitW + oHitW) * 0.5;
 
-      if (
-        Math.abs(player.x - o.x) < (pHitW + oHitW) * 0.5 &&
-        Math.abs(player.y - o.y) < (pHitH + oHitH) * 0.5
-      ) {
+      if (xOverlap && yOverlap) {
+        if (invulnTimer > 0) {
+          continue;
+        }
+        if (hasShield) {
+          hasShield = false;
+          invulnTimer = 1.5;
+          o.nearMissed = true;
+          SoundFX.playShieldBreak();
+          triggerHaptic([35, 25, 45]);
+          shakeTimer = 0.2;
+          shakeIntensity = 5;
+          addFloatingText(player.x, player.y - 36, "SHIELD SAVED!", "#38bdf8", 16);
+          spawnBurst(player.x, player.y, "#38bdf8", 16);
+          continue;
+        }
         triggerCrash();
         return;
       }
+
+      // Near-Miss Bonus (+15 when passing in adjacent lane at same Y)
+      if (!o.nearMissed && yOverlap && Math.abs(player.lane - o.lane) === 1) {
+        o.nearMissed = true;
+        score += 15;
+        SoundFX.playSwoosh();
+        triggerHaptic(12);
+        addFloatingText(player.x, player.y - 34, "+15 CLOSE!", "#38bdf8", 15);
+        spawnBurst(player.x, player.y - 10, "#38bdf8", 6);
+      }
     }
 
-    // Pickups
+    // Pickups & Coin Magnet Pull
     for (let i = pickups.length - 1; i >= 0; i--) {
       const p = pickups[i];
       p.y += currentSpeed * dt;
+
+      if (magnetTimer > 0 && p.type === "coin") {
+        const mdx = player.x - p.x;
+        const mdy = player.y - p.y;
+        const dist = Math.hypot(mdx, mdy);
+        if (dist > 1 && dist < 195) {
+          const pull = 360 * dt;
+          p.x += (mdx / dist) * pull;
+          p.y += (mdy / dist) * pull;
+        }
+      }
 
       if (p.y - p.radius > VH + 40) {
         pickups.splice(i, 1);
@@ -797,21 +902,36 @@
   function collectPickup(p) {
     if (p.type === "coin") {
       SoundFX.playCoin();
+      triggerHaptic(10);
       score += 10;
       runCoins += 1;
       addFloatingText(p.x, p.y - 10, "+10", "#fde047");
       spawnBurst(p.x, p.y, "#fde047", 7);
     } else if (p.type === "pizza") {
       SoundFX.playPizza();
+      triggerHaptic(15);
       score += 25;
       runPizzas += 1;
       addFloatingText(p.x, p.y - 12, "+25 PIZZA!", "#fb923c");
       spawnBurst(p.x, p.y, "#fb923c", 10);
     } else if (p.type === "stopwatch") {
       SoundFX.playBoost();
+      triggerHaptic(18);
       timeLeft += 10;
       addFloatingText(p.x, p.y - 14, "+10s", "#4ade80", 18);
       spawnBurst(p.x, p.y, "#4ade80", 12);
+    } else if (p.type === "magnet") {
+      SoundFX.playPowerup();
+      triggerHaptic(20);
+      magnetTimer = MAGNET_DURATION;
+      addFloatingText(p.x, p.y - 14, "MAGNET 6s!", "#fb7185", 16);
+      spawnBurst(p.x, p.y, "#fb7185", 14);
+    } else if (p.type === "shield") {
+      SoundFX.playPowerup();
+      triggerHaptic(20);
+      hasShield = true;
+      addFloatingText(p.x, p.y - 14, "SHIELD ON!", "#38bdf8", 16);
+      spawnBurst(p.x, p.y, "#38bdf8", 14);
     }
   }
 
@@ -902,6 +1022,7 @@
     }
 
     drawStreetBackground();
+    drawSpeedLines();
     drawStreetProps();
     drawPickups();
     drawObstacles();
@@ -1194,6 +1315,10 @@
           ? `rgba(250, 204, 21, ${glowPulse})`
           : p.type === "pizza"
           ? `rgba(249, 115, 22, ${glowPulse})`
+          : p.type === "magnet"
+          ? `rgba(244, 63, 94, ${glowPulse + 0.12})`
+          : p.type === "shield"
+          ? `rgba(56, 189, 248, ${glowPulse + 0.12})`
           : `rgba(74, 222, 128, ${glowPulse + 0.1})`;
       ctx.fillStyle = glowColor;
       ctx.beginPath();
@@ -1238,6 +1363,32 @@
         ctx.lineTo(6, 5);
         ctx.closePath();
         ctx.fill();
+      } else if (p.type === "magnet") {
+        // U-Shaped Coin Magnet
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 6;
+        ctx.lineCap = "butt";
+        ctx.beginPath();
+        ctx.arc(0, -1, 10, Math.PI, 0, false);
+        ctx.stroke();
+        ctx.fillStyle = "#f43f5e";
+        ctx.fillRect(-13, -1, 6, 8);
+        ctx.fillRect(7, -1, 6, 8);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(-13, 6, 6, 5);
+        ctx.fillRect(7, 6, 6, 5);
+      } else if (p.type === "shield") {
+        // Protective Helmet Shield
+        ctx.fillStyle = "#0284c7";
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#7dd3fc";
+        ctx.beginPath();
+        ctx.arc(0, -1, 10, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-8, 1, 16, 4);
       } else {
         // Stopwatch "+10s"
         ctx.fillStyle = "#94a3b8";
@@ -1261,7 +1412,33 @@
     });
   }
 
+  function drawSpeedLines() {
+    if (gameState !== STATE.PLAYING) return;
+    const speedRatio = Math.max(0, (currentSpeed - (BASE_SPEED + 35)) / (MAX_SPEED - BASE_SPEED));
+    if (speedRatio <= 0.02) return;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(speedRatio * 0.24).toFixed(3)})`;
+    ctx.lineWidth = 1.8;
+    const count = 8;
+    for (let i = 0; i < count; i++) {
+      const x = ROAD_LEFT + 12 + ((i * 37) % (ROAD_WIDTH - 24));
+      const y = ((elapsed * currentSpeed * 1.45 + i * 97) % (VH + 80)) - 60;
+      const len = 24 + speedRatio * 34;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawPlayer() {
+    // 1.5s blink during post-shield invulnerability
+    if (invulnTimer > 0 && Math.floor(elapsed * 18) % 2 === 0) {
+      return;
+    }
+
     const skin = getEquippedSkin();
     const bounce = gameState === STATE.PLAYING || gameState === STATE.START
       ? Math.sin(elapsed * 18) * 1.6
@@ -1269,6 +1446,30 @@
 
     ctx.save();
     ctx.translate(player.x, player.y + bounce);
+
+    // Coin Magnet Aura Ring
+    if (magnetTimer > 0 && gameState === STATE.PLAYING) {
+      const ringR = 42 + Math.sin(elapsed * 10) * 5;
+      ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Helmet Shield Bubble
+    if (hasShield && gameState === STATE.PLAYING) {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, -2, 37, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     ctx.rotate(player.tilt);
 
     // Ground shadow
@@ -1444,6 +1645,7 @@
   resizeCanvas();
   initStreetProps();
   syncMuteUI();
+  syncHapticUI();
   syncStartStats();
   requestAnimationFrame(loop);
 })();

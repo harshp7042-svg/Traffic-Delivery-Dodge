@@ -141,6 +141,16 @@ const SoundFX = (() => {
     playTone(620, 480, 0.05, "sine", 0.1, 0);
   }
 
+  function playPowerup() {
+    playTone(587.33, 880, 0.12, "sine", 0.16, 0);
+    playTone(880, 1174.66, 0.18, "triangle", 0.18, 0.08);
+  }
+
+  function playShieldBreak() {
+    playTone(720, 180, 0.22, "sawtooth", 0.2, 0);
+    playTone(480, 120, 0.24, "triangle", 0.22, 0.04);
+  }
+
   return {
     unlock,
     isMuted,
@@ -150,6 +160,8 @@ const SoundFX = (() => {
     playBoost,
     playSwoosh,
     playCrash,
-    playClick
+    playClick,
+    playPowerup,
+    playShieldBreak
   };
 })();
